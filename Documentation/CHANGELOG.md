@@ -4,6 +4,9 @@ All notable changes to Accounting Ledger are documented here.
 
 ## [1.7.3] — 2026-11-30
 
+### Changed
+- Android release for Play: `versionName` **1.7.3**, `versionCode` **4**. Signed artifacts at repo root `capacitor-app-release-signed.aab` / `.apk`.
+
 ### Fixed
 - Sign-in after signup/verify: login submit now prefers the password the user typed (React state) over a stale Password Manager DOM value that could send the wrong secret and show **Invalid login credentials** even when the account was confirmed.
 - Clearer sign-in errors for wrong password vs unconfirmed email, plus post-signup guidance to reuse the same password (or Forgot password?).
