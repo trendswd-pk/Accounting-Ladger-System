@@ -2,6 +2,14 @@
 
 All notable changes to Accounting Ledger are documented here.
 
+## [1.7.3] — 2026-11-30
+
+### Fixed
+- Sign-in after signup/verify: login submit now prefers the password the user typed (React state) over a stale Password Manager DOM value that could send the wrong secret and show **Invalid login credentials** even when the account was confirmed.
+- Clearer sign-in errors for wrong password vs unconfirmed email, plus post-signup guidance to reuse the same password (or Forgot password?).
+- Login / Create account: after credentials succeed, a full-screen **Opening your ledger…** overlay blocks repeat taps (button stayed on the login card too long and felt broken). Bootstrap + biometric run together; settings hydrate after navigation. Same version `1.7.3`.
+- Android biometric gate: opening the gallery / camera / another app no longer locks the ledger immediately (that unmounted open forms and forced Unlock again). Unlock stays for short switches; re-lock only after ~30 minutes away, process kill, or logout.
+
 ## [1.7.2] — 2026-11-28
 
 ### Fixed

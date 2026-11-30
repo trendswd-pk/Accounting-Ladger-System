@@ -24,10 +24,11 @@ When `https://cash.trendswd.com/` fails to load (no network, slow link, or HTTP 
 ### Biometric / fingerprint unlock
 
 1. Sign in once with email/password in the Capacitor app (device must have fingerprint / screen lock enrolled).
-2. Close the app fully, reopen → **Unlock Ledger** prompt (fingerprint or device PIN).
-3. **Use password instead** signs out and opens `/login`.
-4. **Log out** in the app clears biometric unlock for that device.
-5. Requires the web build on `cash.trendswd.com` to include the biometric gate (deploy after merging), plus a synced APK (`npx cap sync android`).
+2. **Fully close** the app (swipe away / process killed) or stay away ~30+ minutes, then reopen → **Unlock Ledger** prompt (fingerprint or device PIN).
+3. Opening the **gallery / camera / another app** for uploads or a quick switch does **not** lock immediately (forms stay mounted).
+4. **Use password instead** signs out and opens `/login`.
+5. **Log out** in the app clears biometric unlock for that device.
+6. Requires the web build on `cash.trendswd.com` to include the biometric gate (deploy after merging).
 
 ### Email verification App Links
 

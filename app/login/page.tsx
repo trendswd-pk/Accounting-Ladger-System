@@ -12,7 +12,11 @@ import {
   enterEmbeddedDemoMode,
   exitEmbeddedDemoMode,
 } from '@/lib/embeddedDemo'
-import { readLoginCredentials, useAutofillDomSync } from '@/lib/loginAutofill'
+import {
+  formatSignInError,
+  readLoginCredentials,
+  useAutofillDomSync,
+} from '@/lib/loginAutofill'
 import { authRedirectOrigin } from '@/lib/authPassword'
 import { emailVerificationRedirectTo } from '@/lib/authCallback'
 
@@ -44,23 +48,28 @@ async function bootstrapLedger(businessName?: string) {
   }
 }
 
+/** Seed ledger quickly, then leave login — settings hydrate in the app shell. */
 async function prepareFreshSession(businessName?: string) {
-  // Drop previous user's in-memory ledger before entering the app shell.
   clearClientSessionCaches()
-  await bootstrapLedger(businessName)
+  await Promise.all([
+    bootstrapLedger(businessName).catch(() => undefined),
+    enableBiometricUnlockAfterLogin().catch(() => false),
+  ])
   invalidateAppSettingsCache()
-  const settings = await fetchAppSettings().catch(() => null)
-  // Prefer the name the user typed on signup if API still returned a placeholder.
   const typed = String(businessName ?? '').trim()
-  if (
-    typed &&
-    settings &&
-    (!settings.businessName.trim() ||
-      settings.businessName.trim().toLowerCase() === 'trends wd')
-  ) {
-    const { saveAppSettings } = await import('@/lib/appSettings')
-    await saveAppSettings({ businessName: typed }).catch(() => undefined)
-  }
+  if (!typed) return
+  // Do not block navigation on settings round-trips.
+  void (async () => {
+    const settings = await fetchAppSettings().catch(() => null)
+    if (
+      settings &&
+      (!settings.businessName.trim() ||
+        settings.businessName.trim().toLowerCase() === 'trends wd')
+    ) {
+      const { saveAppSettings } = await import('@/lib/appSettings')
+      await saveAppSettings({ businessName: typed }).catch(() => undefined)
+    }
+  })()
 }
 
 function LoginForm() {
@@ -82,32 +91,66 @@ function LoginForm() {
   const [loading, setLoading] = useState(false)
   const [demoLoading, setDemoLoading] = useState(false)
   const [headingInfoOpen, setHeadingInfoOpen] = useState(false)
+  /** After auth succeeds — full-screen wait so the form does not look “stuck”. */
+  const [enteringApp, setEnteringApp] = useState(false)
+  const [statusText, setStatusText] = useState('Signing in…')
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
+  const submitLockRef = useRef(false)
+  /** True once we are navigating away — do not re-enable the form. */
+  const leavingRef = useRef(false)
 
   // Android Password Manager fills the DOM; sync into controlled state so React
   // does not wipe the fields or leave submit reading empty strings.
   useAutofillDomSync(emailRef, setEmail)
   useAutofillDomSync(passwordRef, setPassword)
 
+  const busy = loading || demoLoading || enteringApp
+
+  const goToApp = async (businessName?: string) => {
+    leavingRef.current = true
+    setEnteringApp(true)
+    setStatusText('Opening your ledger…')
+    setLoading(true)
+    try {
+      await prepareFreshSession(businessName)
+      router.replace(nextPath)
+      router.refresh()
+      // Keep overlay until this page unmounts — do not clear loading on success.
+    } catch (err) {
+      leavingRef.current = false
+      setEnteringApp(false)
+      setLoading(false)
+      submitLockRef.current = false
+      throw err
+    }
+  }
+
   const startDemoMode = async () => {
+    if (submitLockRef.current || leavingRef.current) return
+    submitLockRef.current = true
+    leavingRef.current = true
     setError(null)
     setInfo(null)
     setDemoLoading(true)
+    setEnteringApp(true)
+    setStatusText('Starting demo…')
     try {
-      // Drop any leftover demo cookie/session from a prior visit, then seed fresh.
       exitEmbeddedDemoMode({ wipeData: false })
       await enterEmbeddedDemoMode()
       router.replace('/')
       router.refresh()
     } catch (err) {
+      leavingRef.current = false
       setError(err instanceof Error ? err.message : 'Could not start Demo Mode.')
-    } finally {
       setDemoLoading(false)
+      setEnteringApp(false)
+      submitLockRef.current = false
     }
   }
 
   const switchMode = (next: 'signin' | 'signup') => {
+    if (busy) return
     setMode(next)
     setError(null)
     setInfo(null)
@@ -116,11 +159,21 @@ function LoginForm() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (submitLockRef.current || busy) return
+
     setError(null)
     setInfo(null)
 
-    // Autofill may not have updated React state yet — trust the live form fields.
-    const creds = readLoginCredentials(e.currentTarget, { email, password })
+    // Prefer React state (typed / synced); DOM only when state is still empty.
+    // Pull latest DOM into state first so a late autofill is not dropped.
+    const liveEmail = emailRef.current?.value?.trim()
+    const livePassword = passwordRef.current?.value
+    if (liveEmail && liveEmail !== email.trim()) setEmail(liveEmail)
+    if (livePassword && livePassword !== password) setPassword(livePassword)
+    const creds = readLoginCredentials(e.currentTarget, {
+      email: liveEmail || email,
+      password: livePassword || password,
+    })
     const trimmedEmail = creds.email
     const submitPassword = creds.password
     setEmail(trimmedEmail)
@@ -154,7 +207,9 @@ function LoginForm() {
       }
     }
 
+    submitLockRef.current = true
     setLoading(true)
+    setStatusText(mode === 'signup' ? 'Creating account…' : 'Signing in…')
     try {
       // Real auth must not keep a demo cookie / localStorage guest session.
       exitEmbeddedDemoMode({ wipeData: false })
@@ -176,17 +231,16 @@ function LoginForm() {
         }
         if (!data.session) {
           setInfo(
-            'Account created. Check your email and tap the verification link to finish setup. If the Accounting Ledger app is installed, the link opens there signed in; otherwise it opens in your browser.'
+            'Account created. Check your email and tap the verification link to finish setup. After that, sign in with the same password you just chose (or use Forgot password? if the password manager saved a different one).'
           )
           setMode('signin')
+          // Keep email; clear secrets so a stale autofill value is not submitted next.
           setPassword('')
           setConfirmPassword('')
+          if (passwordRef.current) passwordRef.current.value = ''
           return
         }
-        await prepareFreshSession(trimmedBusiness)
-        await enableBiometricUnlockAfterLogin().catch(() => false)
-        router.replace(nextPath)
-        router.refresh()
+        await goToApp(trimmedBusiness)
         return
       }
 
@@ -195,24 +249,50 @@ function LoginForm() {
         password: submitPassword,
       })
       if (signError) {
-        setError(signError.message || 'Sign in failed.')
+        setError(formatSignInError(signError.message))
         return
       }
-      // First login after email confirm (or older users): ensure private book exists.
-      await prepareFreshSession().catch(() => undefined)
-      await enableBiometricUnlockAfterLogin().catch(() => false)
-      router.replace(nextPath)
-      router.refresh()
+      await goToApp()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed.')
     } finally {
-      setLoading(false)
+      // Only unlock if we are still on this screen (failed / needs verify email).
+      if (!leavingRef.current) {
+        setLoading(false)
+        submitLockRef.current = false
+      }
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-gray-50 to-gray-100 px-4 pt-[var(--safe-area-top,0px)] dark:from-gray-950 dark:to-gray-900">
-      <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-800 sm:p-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-b from-gray-50 to-gray-100 px-4 pt-[var(--safe-area-top,0px)] dark:from-gray-950 dark:to-gray-900">
+      {enteringApp ? (
+        <div
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-gray-50/95 px-6 dark:bg-gray-950/95"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm">
+            <BookOpen className="h-6 w-6" aria-hidden />
+          </span>
+          <div
+            className="mb-4 h-9 w-9 animate-spin rounded-full border-2 border-primary-200 border-t-primary-600"
+            aria-hidden
+          />
+          <p className="text-center text-base font-semibold text-gray-900 dark:text-gray-100">
+            {statusText}
+          </p>
+          <p className="mt-1 text-center text-sm text-gray-500 dark:text-gray-400">
+            Please wait — do not tap again.
+          </p>
+        </div>
+      ) : null}
+      <div
+        className={`w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-lg dark:border-gray-700 dark:bg-gray-800 sm:p-8 ${
+          enteringApp ? 'pointer-events-none opacity-40' : ''
+        }`}
+      >
         <div className="mb-6 flex flex-col items-center text-center">
           <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-600 text-white shadow-sm">
             <BookOpen className="h-6 w-6" aria-hidden />
@@ -379,13 +459,12 @@ function LoginForm() {
           ) : null}
           <button
             type="submit"
-            disabled={loading || demoLoading}
-            className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary-600 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-gray-800"
+            disabled={busy}
+            aria-busy={busy}
+            className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary-600 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-gray-800"
           >
-            {loading
-              ? mode === 'signup'
-                ? 'Creating account…'
-                : 'Signing in…'
+            {busy
+              ? statusText
               : mode === 'signup'
                 ? 'Create account'
                 : 'Sign in'}
@@ -405,9 +484,10 @@ function LoginForm() {
 
         <button
           type="button"
-          disabled={loading || demoLoading}
+          disabled={busy}
+          aria-busy={demoLoading || enteringApp}
           onClick={() => void startDemoMode()}
-          className="inline-flex h-11 w-full items-center justify-center rounded-md border border-primary-300 bg-primary-50 px-4 text-sm font-medium text-primary-800 transition-colors hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 dark:border-primary-600 dark:bg-primary-900/50 dark:text-primary-400 dark:hover:bg-primary-900/70 dark:focus:ring-offset-gray-800"
+          className="inline-flex h-11 w-full items-center justify-center rounded-md border border-primary-300 bg-primary-50 px-4 text-sm font-medium text-primary-800 transition-colors hover:bg-primary-100 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:border-primary-600 dark:bg-primary-900/50 dark:text-primary-400 dark:hover:bg-primary-900/70 dark:focus:ring-offset-gray-800"
         >
           {demoLoading ? 'Starting demo…' : 'Try Demo Mode'}
         </button>

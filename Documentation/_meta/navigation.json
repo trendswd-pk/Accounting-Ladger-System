@@ -1,8 +1,8 @@
 {
   "site": "Accounting Ledger Documentation",
   "base_url": "https://trendswd.com/projects/Accounting-Ladger-System/doc",
-  "version": "1.7.2",
-  "version_date": "2026-11-28",
+  "version": "1.7.3",
+  "version_date": "2026-11-30",
   "navigation": [
     { "title": "Home", "path": "/docs", "file": "index.md" },
     {

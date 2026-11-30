@@ -58,18 +58,19 @@ export function useAutofillDomSync(
   }, [ref])
 }
 
-/** Prefer live DOM / FormData values over possibly stale React state after autofill. */
+/**
+ * Resolve email/password for submit.
+ *
+ * Prefer React state (user typing + autofill sync) over a stale DOM value.
+ * Password managers sometimes overwrite the DOM right before submit without a
+ * matching React update; preferring DOM first caused "Invalid login credentials"
+ * after a correct signup password was typed.
+ * Fall back to the live DOM when state is still empty (autofill-only path).
+ */
 export function readLoginCredentials(
   form: HTMLFormElement,
   fallback: { email: string; password: string }
 ): { email: string; password: string } {
-  const fd = new FormData(form)
-  const fromNamed =
-    String(fd.get('username') ?? fd.get('email') ?? '').trim() ||
-    fallback.email.trim()
-  const password =
-    String(fd.get('password') ?? '') || fallback.password
-
   const emailInput = form.querySelector<HTMLInputElement>(
     'input#login-email, input[name="username"], input[name="email"]'
   )
@@ -77,8 +78,29 @@ export function readLoginCredentials(
     'input#login-password, input[name="password"]'
   )
 
+  const stateEmail = fallback.email.trim()
+  const statePassword = fallback.password
+  const domEmail = (emailInput?.value ?? '').trim()
+  const domPassword = passwordInput?.value ?? ''
+
   return {
-    email: (emailInput?.value ?? fromNamed).trim() || fromNamed,
-    password: passwordInput?.value || password,
+    email: stateEmail || domEmail,
+    password: statePassword || domPassword,
   }
+}
+
+/** Friendlier copy for GoTrue password failures. */
+export function formatSignInError(message: string | null | undefined): string {
+  const raw = String(message || '').trim()
+  const lower = raw.toLowerCase()
+  if (
+    lower.includes('invalid login credentials') ||
+    lower.includes('invalid_credentials')
+  ) {
+    return 'Email or password is incorrect. Use the same password you created at sign-up, or tap Forgot password? to set a new one. If you just registered, confirm your email link first.'
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Confirm your email first — open the verification link we sent, then sign in with your password.'
+  }
+  return raw || 'Sign in failed.'
 }

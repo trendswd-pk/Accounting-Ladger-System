@@ -7,10 +7,11 @@ import { Fingerprint } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { isCapacitorNative } from '@/lib/capacitorNative'
 import {
+  applyBiometricAwayPolicy,
   clearBiometricUnlock,
   isBiometricUnlockEnabled,
   isBiometricUnlocked,
-  markBiometricLocked,
+  noteBiometricBackgrounded,
   promptBiometricUnlock,
 } from '@/lib/biometricUnlock'
 import { clearClientSessionCaches } from '@/lib/clearClientSessionCaches'
@@ -21,8 +22,9 @@ import { isEmbeddedDemoActive } from '@/lib/embeddedDemo/session'
  * enabled, require fingerprint / device credential before showing the app.
  * No-ops in the browser / PWA.
  *
- * Important: the system biometric sheet pauses the Activity (`appStateChange`
- * inactive). We must not treat that as a real background → lock → re-prompt loop.
+ * Do NOT lock on every Activity pause (gallery file pick, Share sheet, quick
+ * app switch, biometric sheet). That used to unmount the tree and wipe forms.
+ * Re-lock only after a long away window, or when the process was killed.
  */
 export default function BiometricUnlockGate({
   children,
@@ -133,13 +135,17 @@ export default function BiometricUnlockGate({
     let handle: { remove: () => Promise<void> } | undefined
     void CapApp.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) {
-        // Biometric / credential UI pauses the app — do not clear unlock for that.
+        // Biometric / credential UI pauses the app — ignore.
         if (biometricUiOpenRef.current) return
-        markBiometricLocked()
+        // Gallery, camera, Share, and recent-app switches also pause the Activity.
+        // Do not clear unlock here (that wiped open forms). Only note the time.
+        noteBiometricBackgrounded()
         return
       }
       // Returning from biometric sheet or after cancel: do not force another prompt.
       if (biometricUiOpenRef.current || awaitManualUnlockRef.current) return
+      // Short pause → stay unlocked. Long away → re-lock then prompt.
+      applyBiometricAwayPolicy()
       void runUnlockFlow()
     }).then((h) => {
       handle = h

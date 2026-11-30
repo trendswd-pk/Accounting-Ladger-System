@@ -10,8 +10,22 @@ import { isCapacitorNative } from '@/lib/capacitorNative'
 
 const PREF_ENABLED = 'trends_wd_biometric_unlock_enabled'
 
-/** In-memory unlock for the current process (cleared when app backgrounds). */
+/**
+ * In-memory unlock for the current JS process.
+ * Survives gallery / file-picker / brief app switches (Activity pause) because
+ * we do NOT clear it on every `appStateChange` inactive.
+ * Cleared on: explicit lock, logout, or process death (swipe-away / OS kill).
+ */
 let unlockedThisProcess = false
+
+/** When the app last went inactive (ms). Used for optional long-away re-lock. */
+let lastBackgroundAt: number | null = null
+
+/**
+ * Re-lock only after a long background — not for gallery uploads or quick switches.
+ * 30 minutes balances “don’t lose my form” vs leaving the ledger open forever.
+ */
+export const BIOMETRIC_AWAY_RELOCK_MS = 30 * 60 * 1000
 
 export function isBiometricUnlocked(): boolean {
   return unlockedThisProcess
@@ -19,10 +33,31 @@ export function isBiometricUnlocked(): boolean {
 
 export function markBiometricUnlocked(): void {
   unlockedThisProcess = true
+  lastBackgroundAt = null
 }
 
 export function markBiometricLocked(): void {
   unlockedThisProcess = false
+}
+
+export function noteBiometricBackgrounded(): void {
+  lastBackgroundAt = Date.now()
+}
+
+/**
+ * If the app was away longer than the grace window, clear in-memory unlock
+ * so the next resume prompts again. Short pauses (gallery, recents) keep unlock.
+ */
+export function applyBiometricAwayPolicy(): boolean {
+  if (!unlockedThisProcess) return false
+  if (lastBackgroundAt == null) return false
+  const away = Date.now() - lastBackgroundAt
+  lastBackgroundAt = null
+  if (away >= BIOMETRIC_AWAY_RELOCK_MS) {
+    unlockedThisProcess = false
+    return true
+  }
+  return false
 }
 
 export async function isBiometricUnlockEnabled(): Promise<boolean> {
@@ -43,6 +78,7 @@ export async function setBiometricUnlockEnabled(enabled: boolean): Promise<void>
 /** Call on explicit logout — disables biometric unlock for this device. */
 export async function clearBiometricUnlock(): Promise<void> {
   markBiometricLocked()
+  lastBackgroundAt = null
   await setBiometricUnlockEnabled(false)
 }
 
