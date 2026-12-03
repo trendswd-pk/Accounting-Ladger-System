@@ -18,6 +18,7 @@ import {
 } from '@/lib/appSettings'
 import { fetchAccounts } from '@/lib/accounts'
 import { fetchTransactions } from '@/lib/transactions'
+import { pushAndroidBackHandler } from '@/lib/androidBackStack'
 
 const PREFETCH_ROUTES = [
   '/',
@@ -97,6 +98,22 @@ export default function LayoutContent({ children }: { children: React.ReactNode 
     setNavOpen(false)
     setProfilerOpen(false)
   }, [pathname, clearNavHoverClose])
+
+  useEffect(() => {
+    if (!navOpen) return
+    return pushAndroidBackHandler(() => {
+      setNavOpen(false)
+      return true
+    })
+  }, [navOpen])
+
+  useEffect(() => {
+    if (!profilerOpen) return
+    return pushAndroidBackHandler(() => {
+      setProfilerOpen(false)
+      return true
+    })
+  }, [profilerOpen])
 
   useEffect(() => {
     return watchAppSettings((s) => {

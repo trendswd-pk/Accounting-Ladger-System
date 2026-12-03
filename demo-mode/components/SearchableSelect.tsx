@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, X } from 'lucide-react'
+import { pushAndroidBackHandler } from '@/lib/androidBackStack'
 
 export type SearchableSelectOption = {
   value: string
@@ -103,6 +104,14 @@ export default function SearchableSelect({
     setHighlight(0)
     setFixedBox(null)
   }
+
+  useEffect(() => {
+    if (!open || disabled) return
+    return pushAndroidBackHandler(() => {
+      close()
+      return true
+    })
+  }, [open, disabled])
 
   const updatePlacement = () => {
     const el = inputRef.current

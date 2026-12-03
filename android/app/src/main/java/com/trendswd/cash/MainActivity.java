@@ -11,7 +11,6 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -49,21 +48,8 @@ public class MainActivity extends BridgeActivity {
         getWindow().getDecorView().post(this::installConnectionErrorClient);
         getWindow().getDecorView().postDelayed(this::applySystemBars, 300);
         getWindow().getDecorView().postDelayed(this::applySystemBars, 1000);
-
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                Bridge bridge = getBridge();
-                WebView webView = bridge != null ? bridge.getWebView() : null;
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
-                    return;
-                }
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
-                setEnabled(true);
-            }
-        });
+        // Hardware back: Capacitor App plugin + JS CapacitorBackHandler
+        // (section root → Home → exit). Do not call WebView.goBack() here.
     }
 
     @Override

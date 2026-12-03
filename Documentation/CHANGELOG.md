@@ -2,6 +2,15 @@
 
 All notable changes to Accounting Ledger are documented here.
 
+## [1.7.4] — 2026-12-03
+
+### Fixed
+- Android: switching to gallery / another app no longer resets open entry forms, transaction modals, or page filters. Biometric gate keeps the app tree mounted (overlay only) and skips the gate flash on short pauses.
+- Android hardware back is native-style (not browser history): close menu/modal/dropdown → section main (e.g. Accounts) → Home → exit app.
+
+### Changed
+- Android release for Play: `versionName` **1.7.4**, `versionCode` **5**. Signed artifacts at repo root `capacitor-app-release-signed.aab` / `.apk`.
+
 ## [1.7.3] — 2026-11-30
 
 ### Changed

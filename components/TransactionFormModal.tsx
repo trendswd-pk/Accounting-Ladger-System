@@ -15,6 +15,7 @@ import SearchableSelect from '@/components/SearchableSelect'
 import TransactionFormAttachments, {
   uploadPendingTransactionFiles,
 } from '@/components/TransactionFormAttachments'
+import { pushAndroidBackHandler } from '@/lib/androidBackStack'
 import { fetchAccounts, getCachedAccounts } from '@/lib/accounts'
 import {
   DEFAULT_APP_SETTINGS,
@@ -304,6 +305,15 @@ export default function TransactionFormModal({
     // intentionally only when opened / page mounted
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, isPage])
+
+  useEffect(() => {
+    if (isPage || !open) return
+    return pushAndroidBackHandler(() => {
+      if (submitting) return true
+      onClose()
+      return true
+    })
+  }, [isPage, open, onClose, submitting])
 
   const close = () => {
     if (submitting) return

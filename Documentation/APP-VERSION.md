@@ -1,4 +1,4 @@
 # App version
 
-**Current version:** 1.7.3  
-**Released:** 2026-11-30
+**Current version:** 1.7.4  
+**Released:** 2026-12-03

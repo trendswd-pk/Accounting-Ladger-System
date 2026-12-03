@@ -7,7 +7,7 @@ The production site [https://cash.trendswd.com/](https://cash.trendswd.com/) run
 | Package ID | `com.trendswd.cash` |
 | Loads | `https://cash.trendswd.com/` (live site; UI stays the Next.js app) |
 | Min SDK | 24 |
-| App version | `1.7.3` (versionCode 4) |
+| App version | `1.7.4` (versionCode 5) |
 | Signing key | repo-root `android.keystore` (alias `android`) |
 | Native project | `android/` (does **not** replace Next.js `app/`) |
 
@@ -25,10 +25,11 @@ When `https://cash.trendswd.com/` fails to load (no network, slow link, or HTTP 
 
 1. Sign in once with email/password in the Capacitor app (device must have fingerprint / screen lock enrolled).
 2. **Fully close** the app (swipe away / process killed) or stay away ~30+ minutes, then reopen → **Unlock Ledger** prompt (fingerprint or device PIN).
-3. Opening the **gallery / camera / another app** for uploads or a quick switch does **not** lock immediately (forms stay mounted).
-4. **Use password instead** signs out and opens `/login`.
-5. **Log out** in the app clears biometric unlock for that device.
-6. Requires the web build on `cash.trendswd.com` to include the biometric gate (deploy after merging).
+3. Opening the **gallery / camera / another app** for uploads or a quick switch does **not** lock or remount the UI (forms and filters stay).
+4. Hardware **Back**: close open menu/modal → section main page → **Home** → exit app (not WebView history).
+5. **Use password instead** signs out and opens `/login`.
+6. **Log out** in the app clears biometric unlock for that device.
+7. Requires the web build on `cash.trendswd.com` to include the biometric gate (deploy after merging).
 
 ### Email verification App Links
 

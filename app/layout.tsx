@@ -4,6 +4,7 @@ import './globals.css'
 import AuthEmailLinkHandler from '@/components/AuthEmailLinkHandler'
 import BiometricUnlockGate from '@/components/BiometricUnlockGate'
 import CapacitorAuthLinkRouter from '@/components/CapacitorAuthLinkRouter'
+import CapacitorBackHandler from '@/components/CapacitorBackHandler'
 import DemoModeBanner from '@/components/DemoModeBanner'
 import LayoutContent from '@/components/LayoutContent'
 import PwaRegister from '@/components/PwaRegister'
@@ -73,6 +74,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeInit />
         <PwaRegister />
         <CapacitorAuthLinkRouter />
+        <CapacitorBackHandler />
         <AuthEmailLinkHandler />
         <DemoModeBanner />
         <BiometricUnlockGate>
